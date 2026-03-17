@@ -1,0 +1,22 @@
+{
+  "short_name": "PDF2Img",
+  "name": "PDF to Image Converter",
+  "description": "Convert PDFs to images offline in your browser.",
+  "icons": [
+    {
+      "src": "/icon-192x192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "/icon-512x512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ],
+  "start_url": "./",
+  "background_color": "#0f172a",
+  "display": "standalone",
+  "scope": "./",
+  "theme_color": "#0f172a"
+}

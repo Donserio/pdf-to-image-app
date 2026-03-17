@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f172a">
+    <title>PDF to Image Converter</title>
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" href="./icon-192x192.png" type="image/png">
+    <link rel="apple-touch-icon" href="./icon-192x192.png">
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <!-- PDF.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';</script>
+    <!-- JSZip CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- FileSaver CDN (for saving the ZIP) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+</head>
+
+<body>
+    <div class="app-container">
+        <header>
+            <h1>PDF to Image Converter</h1>
+            <p>Convert your PDFs directly in the browser. Fast, secure, and beautiful.</p>
+        </header>
+
+        <main>
+            <section class="upload-section">
+                <div class="drop-zone" id="drop-zone">
+                    <input type="file" id="file-input" accept=".pdf" hidden>
+                    <div class="drop-content">
+                        <svg viewBox="0 0 24 24" class="upload-icon">
+                            <path d="M19 13v5c0 1.1-.9 2-2 2H7c-1.1 0-2-.9-2-2v-5H3l8-8 8 8h-2z" fill="currentColor" />
+                        </svg>
+                        <p>Drag & Drop your PDF here</p>
+                        <span class="or-text">or</span>
+                        <button class="btn btn-primary" id="browse-btn">Browse Files</button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="controls-section hidden" id="controls-section">
+                <div class="control-group">
+                    <label for="format-select">Format</label>
+                    <select id="format-select">
+                        <option value="image/png">PNG</option>
+                        <option value="image/jpeg">JPEG</option>
+                        <option value="image/webp">WEBP</option>
+                    </select>
+                </div>
+                <!-- We will allow users to just download everything for now based on implementation plan -->
+                <button class="btn btn-accent" id="convert-btn">Convert All Pages</button>
+            </section>
+
+            <section class="preview-section hidden" id="preview-section">
+                <div class="progress-container hidden" id="progress-container">
+                    <div class="progress-bar-bg">
+                        <div class="progress-bar" id="progress-bar"></div>
+                    </div>
+                    <p id="progress-text">Converting... 0%</p>
+                </div>
+                <div class="grid" id="preview-grid">
+                    <!-- Canvas items will be injected here -->
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(reg => console.log('Service Worker registered', reg.scope))
+                    .catch(err => console.error('Service Worker registration failed:', err));
+            });
+        }
+    </script>
+</body>
+
+</html>
