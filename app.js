@@ -12,13 +12,63 @@ document.addEventListener('DOMContentLoaded', () => {
     const progressBar = document.getElementById('progress-bar');
     const progressText = document.getElementById('progress-text');
 
+    // New DOM Elements for PDF to Markdown
+    const tabImage = document.getElementById('tab-image');
+    const tabMarkdown = document.getElementById('tab-markdown');
+    const imageControls = document.getElementById('image-controls');
+    const markdownControls = document.getElementById('markdown-controls');
+    const convertMdBtn = document.getElementById('convert-md-btn');
+    const mdCombine = document.getElementById('md-combine');
+    const mdDividers = document.getElementById('md-dividers');
+    const markdownPreviewContainer = document.getElementById('markdown-preview-container');
+    const markdownText = document.getElementById('markdown-text');
+    const copyMdBtn = document.getElementById('copy-md-btn');
+    const downloadMdBtn = document.getElementById('download-md-btn');
+
+    // Rename box element
+    const outputNameInput = document.getElementById('output-name-input');
+
     // --- State ---
     let currentPdf = null;
     let renderedPages = []; // Array to store {pageNum, canvas}
+    let currentMode = 'image'; // 'image' or 'markdown'
+    let extractedMarkdown = '';
+    let originalFileName = 'document';
 
     // --- Event Listeners ---
 
-    // 1. Drag & Drop interactions
+    // 1. Mode Tabs Switching
+    tabImage.addEventListener('click', () => switchMode('image'));
+    tabMarkdown.addEventListener('click', () => switchMode('markdown'));
+
+    function switchMode(mode) {
+        currentMode = mode;
+        if (mode === 'image') {
+            tabImage.classList.add('active');
+            tabMarkdown.classList.remove('active');
+            imageControls.classList.remove('hidden');
+            markdownControls.classList.add('hidden');
+            
+            // Show image preview grid, hide markdown preview
+            previewGrid.classList.remove('hidden');
+            markdownPreviewContainer.classList.add('hidden');
+        } else {
+            tabImage.classList.remove('active');
+            tabMarkdown.classList.add('active');
+            imageControls.classList.add('hidden');
+            markdownControls.classList.remove('hidden');
+            
+            // Hide image preview grid, show markdown preview (if extracted)
+            previewGrid.classList.add('hidden');
+            if (extractedMarkdown) {
+                markdownPreviewContainer.classList.remove('hidden');
+            } else {
+                markdownPreviewContainer.classList.add('hidden');
+            }
+        }
+    }
+
+    // 2. Drag & Drop interactions
     ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
         dropZone.addEventListener(eventName, preventDefaults, false);
     });
@@ -44,7 +94,7 @@ document.addEventListener('DOMContentLoaded', () => {
         handleFiles(files);
     }
 
-    // 2. Browse Button interactions
+    // 3. Browse Button interactions
     browseBtn.addEventListener('click', () => {
         fileInput.click();
     });
@@ -63,6 +113,10 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
+        // Inherit and display filename without its extension
+        originalFileName = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
+        outputNameInput.value = originalFileName;
+
         const fileReader = new FileReader();
         fileReader.onload = function (e) {
             const typedarray = new Uint8Array(e.target.result);
@@ -79,6 +133,9 @@ document.addEventListener('DOMContentLoaded', () => {
             previewSection.classList.add('hidden');
             previewGrid.innerHTML = '';
             renderedPages = [];
+            extractedMarkdown = '';
+            markdownText.textContent = '';
+            markdownPreviewContainer.classList.add('hidden');
 
             // Load the document using PDF.js
             const loadingTask = pdfjsLib.getDocument({ data: data });
@@ -92,6 +149,9 @@ document.addEventListener('DOMContentLoaded', () => {
             // Show UI controls
             controlsSection.classList.remove('hidden');
             previewSection.classList.remove('hidden');
+
+            // Reset view to active mode
+            switchMode(currentMode);
 
         } catch (error) {
             console.error('Error loading PDF:', error);
@@ -160,12 +220,13 @@ document.addEventListener('DOMContentLoaded', () => {
         progressText.innerText = text;
     }
 
-    // --- Export Logic ---
+    // --- Image Export Logic ---
     convertBtn.addEventListener('click', async () => {
         if (renderedPages.length === 0) return;
 
         const format = formatSelect.value;
         const extension = format.split('/')[1]; // 'png', 'jpeg', or 'webp'
+        const outputName = outputNameInput.value.trim() || originalFileName || 'converted_pages';
 
         progressContainer.classList.remove('hidden');
         updateProgress(0, 'Preparing zip file...');
@@ -181,17 +242,201 @@ document.addEventListener('DOMContentLoaded', () => {
             const blob = await new Promise(resolve => canvas.toBlob(resolve, format, 0.9)); // 0.9 quality for jpeg/webp
 
             // Add to zip
-            zip.file(`page_${pageNum}.${extension}`, blob);
+            zip.file(`${outputName}_page_${pageNum}.${extension}`, blob);
         }
 
         updateProgress(100, 'Zipping files... please wait.');
 
         // Generate and download zip
         const zipContent = await zip.generateAsync({ type: 'blob' });
-        saveAs(zipContent, `converted_pages.zip`);
+        saveAs(zipContent, `${outputName}.zip`);
 
         setTimeout(() => {
             progressContainer.classList.add('hidden');
         }, 1500);
+    });
+
+    // --- Markdown Conversion Logic ---
+    convertMdBtn.addEventListener('click', async () => {
+        if (!currentPdf) return;
+
+        const addDividers = mdDividers.checked;
+
+        progressContainer.classList.remove('hidden');
+        updateProgress(0, 'Extracting text from PDF...');
+
+        let combinedMarkdown = '';
+
+        for (let i = 1; i <= currentPdf.numPages; i++) {
+            updateProgress((i / currentPdf.numPages) * 100, `Extracting page ${i} of ${currentPdf.numPages}...`);
+
+            const page = await currentPdf.getPage(i);
+            const textContent = await page.getTextContent();
+
+            // Sort text items top-to-bottom, then left-to-right
+            const sortedItems = [...textContent.items].sort((a, b) => {
+                const yDiff = b.transform[5] - a.transform[5];
+                if (Math.abs(yDiff) > 5) {
+                    return yDiff;
+                }
+                return a.transform[4] - b.transform[4];
+            });
+
+            let pageText = '';
+            let lastY = null;
+            let lastX = null;
+            let lastWidth = null;
+
+            for (const item of sortedItems) {
+                if (item.str.trim() === '') continue;
+
+                const currentX = item.transform[4];
+                const currentY = item.transform[5];
+
+                if (lastY !== null) {
+                    const yDiff = lastY - currentY;
+                    if (yDiff > 12) {
+                        pageText += '\n\n';
+                    } else if (yDiff > 5) {
+                        pageText += '\n';
+                    } else {
+                        const gap = currentX - (lastX + lastWidth);
+                        if (gap > 3 && !pageText.endsWith(' ') && !item.str.startsWith(' ')) {
+                            pageText += ' ';
+                        }
+                    }
+                }
+
+                pageText += item.str;
+                lastY = currentY;
+                lastX = currentX;
+                lastWidth = item.width;
+            }
+
+            let pageMd = '';
+            if (addDividers) {
+                pageMd += `## Page ${i}\n\n`;
+            }
+            pageMd += pageText.trim() + '\n\n';
+
+            combinedMarkdown += pageMd;
+        }
+
+        extractedMarkdown = combinedMarkdown.trim();
+
+        updateProgress(100, 'Markdown extraction complete!');
+        setTimeout(() => {
+            progressContainer.classList.add('hidden');
+        }, 800);
+
+        // Populate Markdown preview UI
+        markdownText.textContent = extractedMarkdown;
+        markdownPreviewContainer.classList.remove('hidden');
+
+        // Scroll to preview
+        markdownPreviewContainer.scrollIntoView({ behavior: 'smooth' });
+    });
+
+    // Copy Markdown to Clipboard
+    copyMdBtn.addEventListener('click', () => {
+        if (!extractedMarkdown) return;
+
+        navigator.clipboard.writeText(extractedMarkdown)
+            .then(() => {
+                const originalText = copyMdBtn.innerHTML;
+                copyMdBtn.innerHTML = `
+                    <svg viewBox="0 0 24 24" class="btn-icon"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" fill="currentColor"/></svg>
+                    Copied!
+                `;
+                const originalBg = copyMdBtn.style.backgroundColor;
+                copyMdBtn.style.backgroundColor = 'var(--success-color)';
+
+                setTimeout(() => {
+                    copyMdBtn.innerHTML = originalText;
+                    copyMdBtn.style.backgroundColor = originalBg;
+                }, 2000);
+            })
+            .catch(err => {
+                console.error('Failed to copy text: ', err);
+                alert('Failed to copy to clipboard.');
+            });
+    });
+
+    // Download Markdown File(s)
+    downloadMdBtn.addEventListener('click', async () => {
+        if (!extractedMarkdown) return;
+
+        const combine = mdCombine.checked;
+        const addDividers = mdDividers.checked;
+        const outputName = outputNameInput.value.trim() || originalFileName || 'converted_document';
+
+        if (combine) {
+            // Download as a single .md file
+            const blob = new Blob([extractedMarkdown], { type: 'text/markdown;charset=utf-8' });
+            saveAs(blob, `${outputName}.md`);
+        } else {
+            // Download as a ZIP of individual .md files
+            progressContainer.classList.remove('hidden');
+            updateProgress(0, 'Creating ZIP archive...');
+
+            const zip = new JSZip();
+
+            for (let i = 1; i <= currentPdf.numPages; i++) {
+                updateProgress((i / currentPdf.numPages) * 100, `Packaging page ${i}...`);
+
+                const page = await currentPdf.getPage(i);
+                const textContent = await page.getTextContent();
+
+                const sortedItems = [...textContent.items].sort((a, b) => {
+                    const yDiff = b.transform[5] - a.transform[5];
+                    if (Math.abs(yDiff) > 5) return yDiff;
+                    return a.transform[4] - b.transform[4];
+                });
+
+                let pageText = '';
+                let lastY = null;
+                let lastX = null;
+                let lastWidth = null;
+
+                for (const item of sortedItems) {
+                    if (item.str.trim() === '') continue;
+                    const currentX = item.transform[4];
+                    const currentY = item.transform[5];
+
+                    if (lastY !== null) {
+                        const yDiff = lastY - currentY;
+                        if (yDiff > 12) {
+                            pageText += '\n\n';
+                        } else if (yDiff > 5) {
+                            pageText += '\n';
+                        } else {
+                            const gap = currentX - (lastX + lastWidth);
+                            if (gap > 3 && !pageText.endsWith(' ') && !item.str.startsWith(' ')) {
+                                pageText += ' ';
+                            }
+                        }
+                    }
+                    pageText += item.str;
+                    lastY = currentY;
+                    lastX = currentX;
+                    lastWidth = item.width;
+                }
+
+                let pageMd = '';
+                if (addDividers) {
+                    pageMd += `## Page ${i}\n\n`;
+                }
+                pageMd += pageText.trim() + '\n';
+                zip.file(`${outputName}_page_${i}.md`, pageMd);
+            }
+
+            updateProgress(100, 'Zipping files...');
+            const zipContent = await zip.generateAsync({ type: 'blob' });
+            saveAs(zipContent, `${outputName}_md.zip`);
+
+            setTimeout(() => {
+                progressContainer.classList.add('hidden');
+            }, 800);
+        }
     });
 });

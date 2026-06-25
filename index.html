@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#0f172a">
-    <title>PDF to Image Converter</title>
+    <title>PDF Converter Studio</title>
     <link rel="manifest" href="./manifest.json">
     <link rel="icon" href="./icon-192x192.png" type="image/png">
     <link rel="apple-touch-icon" href="./icon-192x192.png">
@@ -16,16 +16,27 @@
     <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';</script>
     <!-- JSZip CDN -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-    <!-- FileSaver CDN (for saving the ZIP) -->
+    <!-- FileSaver CDN (for saving files) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
 </head>
 
 <body>
     <div class="app-container">
         <header>
-            <h1>PDF to Image Converter</h1>
+            <h1>PDF Converter Studio</h1>
             <p>Convert your PDFs directly in the browser. Fast, secure, and beautiful.</p>
         </header>
+
+        <div class="mode-tabs">
+            <button class="tab-btn active" id="tab-image">
+                <svg viewBox="0 0 24 24" class="tab-icon"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z" fill="currentColor"/></svg>
+                PDF to Image
+            </button>
+            <button class="tab-btn" id="tab-markdown">
+                <svg viewBox="0 0 24 24" class="tab-icon"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" fill="currentColor"/></svg>
+                PDF to Markdown
+            </button>
+        </div>
 
         <main>
             <section class="upload-section">
@@ -43,16 +54,43 @@
             </section>
 
             <section class="controls-section hidden" id="controls-section">
-                <div class="control-group">
-                    <label for="format-select">Format</label>
-                    <select id="format-select">
-                        <option value="image/png">PNG</option>
-                        <option value="image/jpeg">JPEG</option>
-                        <option value="image/webp">WEBP</option>
-                    </select>
+                <!-- Shared Output Name Control -->
+                <div class="control-row name-settings-row">
+                    <div class="control-group">
+                        <label for="output-name-input">Output Name</label>
+                        <input type="text" id="output-name-input" placeholder="document" class="text-input">
+                    </div>
                 </div>
-                <!-- We will allow users to just download everything for now based on implementation plan -->
-                <button class="btn btn-accent" id="convert-btn">Convert All Pages</button>
+
+                <!-- PDF to Image Controls -->
+                <div id="image-controls" class="control-row">
+                    <div class="control-group">
+                        <label for="format-select">Format</label>
+                        <select id="format-select">
+                            <option value="image/png">PNG</option>
+                            <option value="image/jpeg">JPEG</option>
+                            <option value="image/webp">WEBP</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-accent" id="convert-btn">Convert All Pages</button>
+                </div>
+
+                <!-- PDF to Markdown Controls -->
+                <div id="markdown-controls" class="control-row hidden">
+                    <div class="control-group">
+                        <label class="checkbox-container">
+                            <input type="checkbox" id="md-combine" checked>
+                            <span class="checkbox-custom"></span>
+                            Combine into single file
+                        </label>
+                        <label class="checkbox-container">
+                            <input type="checkbox" id="md-dividers" checked>
+                            <span class="checkbox-custom"></span>
+                            Add page dividers
+                        </label>
+                    </div>
+                    <button class="btn btn-accent" id="convert-md-btn">Convert to Markdown</button>
+                </div>
             </section>
 
             <section class="preview-section hidden" id="preview-section">
@@ -62,8 +100,30 @@
                     </div>
                     <p id="progress-text">Converting... 0%</p>
                 </div>
+                
+                <!-- PDF to Image Preview -->
                 <div class="grid" id="preview-grid">
                     <!-- Canvas items will be injected here -->
+                </div>
+
+                <!-- PDF to Markdown Preview -->
+                <div id="markdown-preview-container" class="markdown-preview-container hidden">
+                    <div class="preview-header">
+                        <h3>Markdown Preview</h3>
+                        <div class="preview-actions">
+                            <button class="btn btn-primary btn-sm" id="copy-md-btn">
+                                <svg viewBox="0 0 24 24" class="btn-icon"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z" fill="currentColor"/></svg>
+                                Copy
+                            </button>
+                            <button class="btn btn-accent btn-sm" id="download-md-btn">
+                                <svg viewBox="0 0 24 24" class="btn-icon"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z" fill="currentColor"/></svg>
+                                Download
+                            </button>
+                        </div>
+                    </div>
+                    <div class="markdown-body">
+                        <pre><code id="markdown-text"></code></pre>
+                    </div>
                 </div>
             </section>
         </main>
